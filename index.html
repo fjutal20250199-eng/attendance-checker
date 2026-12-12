@@ -53,17 +53,8 @@ function render(){
 }
 function record(code,note){
   if(!code)return;
-  let s=db.students.find(x=>x.code===code||x.barcode===code);
-  if(!s){
-    const id=prompt("New barcode: "+code+"\nType the student ID number to link it to:");
-    const norm=v=>v.replace(/[^a-z0-9]/gi,"").toLowerCase();
-    s=id&&db.students.find(x=>norm(x.id)===norm(id));
-    if(!s){$("msg").textContent=id?"Not linked. No registered student has ID "+id+".":"Linking cancelled. Scan again.";return}
-    if(s.barcode&&!confirm("Replace the barcode already linked to "+s.name+"?"))return;
-    if(!confirm("Link this barcode to "+s.name+"?"))return;
-    s.barcode=code;save();
-  }
-  code=s.code;
+  const s=db.students.find(x=>x.code===code);
+  if(!s){$("msg").textContent="Unknown code. Scan the attendance QR.";return}
   if(day()[code]){$("msg").textContent="Already recorded: "+s.name;return}
   const t=new Date().toTimeString().slice(0,5),status=t>$("late").value?"Late":"Present";
   day()[code]={time:t,status,note:note||""};
@@ -92,7 +83,7 @@ let last="",at=0,started=false;
 $("cam").onclick=async()=>{
   if(started)return;
   try{
-    await new Html5Qrcode("reader").start({facingMode:"environment"},{fps:10,qrbox:{width:280,height:160}},t=>{if(t!==last||Date.now()-at>3000){record(t)}last=t;at=Date.now()});
+    await new Html5Qrcode("reader").start({facingMode:"environment"},{fps:10,qrbox:220},t=>{if(t!==last||Date.now()-at>3000){record(t)}last=t;at=Date.now()});
     started=true;
   }catch(e){$("msg").textContent="Camera unavailable. Open this over HTTPS and allow the camera."}
 };
@@ -113,3 +104,4 @@ if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(
 </script>
 </body>
 </html>
+ 
