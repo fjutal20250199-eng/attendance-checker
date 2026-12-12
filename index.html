@@ -56,8 +56,9 @@ function record(code,note){
   let s=db.students.find(x=>x.code===code||x.barcode===code);
   if(!s){
     const id=prompt("New barcode: "+code+"\nType the student ID number to link it to:");
-    s=id&&db.students.find(x=>x.id===id.trim());
-    if(!s){$("msg").textContent="Not linked. Register the student first.";return}
+    const norm=v=>v.replace(/[^a-z0-9]/gi,"").toLowerCase();
+    s=id&&db.students.find(x=>norm(x.id)===norm(id));
+    if(!s){$("msg").textContent=id?"Not linked. No registered student has ID "+id+".":"Linking cancelled. Scan again.";return}
     if(s.barcode&&!confirm("Replace the barcode already linked to "+s.name+"?"))return;
     if(!confirm("Link this barcode to "+s.name+"?"))return;
     s.barcode=code;save();
