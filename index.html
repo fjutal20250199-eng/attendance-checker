@@ -24,15 +24,16 @@ table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #ccc;paddin
 <button id="print">Print QR cards</button>
 </details>
 <h2>2. Scan</h2>
-<label>Late after <input id="late" type="time" value="08:00"></label>
+<label>Class <select id="subj"></select></label>
+<label>Late after <input id="late" type="time"></label>
 <button id="cam">Start camera</button>
 <div id="reader"></div>
 <input id="code" placeholder="USB scanner: click here, then scan">
 <div id="msg" role="status"></div>
-<h2>3. Today</h2>
+<h2>3. This class today</h2>
 <p id="count"></p>
 <table id="rows"></table>
-<button id="csv">Download today as CSV</button>
+<button id="csv">Download this class as CSV</button>
 <button id="backup">Download backup</button>
 <label>Restore a backup <input id="restore" type="file" accept=".json"></label>
 <div id="cards"></div>
@@ -44,10 +45,23 @@ let db={students:[],days:{}};
 try{db=JSON.parse(localStorage.getItem("att"))||db}catch(e){}
 const save=()=>{try{localStorage.setItem("att",JSON.stringify(db))}catch(e){$("msg").textContent="Could not save on this device!"}};
 const today=()=>new Date().toLocaleDateString("en-CA");
-const day=()=>db.days[today()]||(db.days[today()]={});
+const key=()=>today()+" "+$("subj").value;
+const day=()=>db.days[key()]||(db.days[key()]={});
+// name, weekday (0 = Sunday), start time
+const classes=[["CTAM",1,"10:00"],["VG 6",1,"13:00"],["VG 5",1,"15:00"],["SVRMGT",2,"08:00"],["COMNET",2,"10:00"],["WBPRG 2",5,"08:00"],["ET",5,"10:00"],["ENTREP",6,"08:00"]];
+const mins=t=>+t.slice(0,2)*60+ +t.slice(3);
+const hhmm=m=>String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0");
+const now=new Date(),wd=now.getDay();
+const days=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+for(const [n,d,t] of [...classes].sort((a,b)=>(b[1]===wd)-(a[1]===wd))){const o=new Option(n+" ("+days[d]+" "+t+")",n);o.dataset.start=t;$("subj").add(o)}
+const current=classes.filter(c=>c[1]===wd&&mins(c[2])-30<=now.getHours()*60+now.getMinutes()).pop();
+if(current)$("subj").value=current[0];
+const setLate=()=>{$("late").value=hhmm(mins($("subj").selectedOptions[0].dataset.start)+14)};
+setLate();
+$("subj").onchange=()=>{setLate();$("msg").textContent="";render()};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
 function render(){
-  const d=db.days[today()]||{};
+  const d=db.days[key()]||{};
   $("count").textContent=Object.keys(d).length+" of "+db.students.length+" recorded. Compare this with your head count.";
   $("rows").innerHTML=db.students.map(s=>{const r=d[s.code];return "<tr><td>"+esc(s.name)+"</td><td>"+(r?esc(r.status+" "+r.time+(r.note?" ("+r.note+")":"")):'<button data-c="'+s.code+'">Mark manually</button>')+"</td></tr>"}).join("");
 }
@@ -91,8 +105,8 @@ $("code").onkeydown=e=>{if(e.key==="Enter"){record(e.target.value.trim());e.targ
 $("rows").onclick=e=>{const c=e.target.dataset.c;if(!c)return;const why=prompt("Reason for manual entry?");if(why&&why.trim())record(c,why.trim())};
 function download(name,text){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click()}
 $("csv").onclick=()=>{
-  const d=db.days[today()]||{},q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
-  download("attendance-"+today()+".csv",["ID,Name,Status,Time,Note",...db.students.map(s=>{const r=d[s.code]||{};return [s.id,s.name,r.status||"Absent",r.time||"",r.note||""].map(q).join(",")})].join("\n"));
+  const d=db.days[key()]||{},q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+  download("attendance-"+key()+".csv",["ID,Name,Status,Time,Note",...db.students.map(s=>{const r=d[s.code]||{};return [s.id,s.name,r.status||"Absent",r.time||"",r.note||""].map(q).join(",")})].join("\n"));
 };
 $("backup").onclick=()=>download("attendance-backup.json",JSON.stringify(db));
 $("restore").onchange=async e=>{
