@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Class QR attendance</title>
+<style>
+body{font:16px/1.4 system-ui,sans-serif;max-width:34rem;margin:auto;padding:1rem}
+input,textarea,button,select{font:inherit;padding:.6rem;width:100%;box-sizing:border-box;margin:.3rem 0}
+button{background:#0b6b50;color:#fff;border:0;border-radius:8px}
+#msg{font-size:1.3rem;font-weight:700;min-height:2rem}
+table{width:100%;border-collapse:collapse}td{border-bottom:1px solid #ccc;padding:.3rem}
+.card{display:inline-block;text-align:center;border:1px solid #000;padding:8px;margin:4px;width:150px;break-inside:avoid;font-size:12px}
+.card img,.card canvas{margin:auto}
+@media print{body>*:not(#cards){display:none}}
+</style>
+</head>
+<body>
+<h1>Class attendance</h1>
+<details><summary>1. Register students</summary>
+<textarea id="list" rows="5" placeholder="One per line: ID number, Full name"></textarea>
+<button id="add">Add students</button>
+<button id="make">Show QR cards</button>
+<button id="print">Print QR cards</button>
+</details>
+<h2>2. Scan</h2>
+<label>Late after <input id="late" type="time" value="08:00"></label>
+<button id="cam">Start camera</button>
+<div id="reader"></div>
+<input id="code" placeholder="USB scanner: click here, then scan">
+<div id="msg" role="status"></div>
+<h2>3. Today</h2>
+<p id="count"></p>
+<table id="rows"></table>
+<button id="csv">Download today as CSV</button>
+<button id="backup">Download backup</button>
+<label>Restore a backup <input id="restore" type="file" accept=".json"></label>
+<div id="cards"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let db={students:[],days:{}};
+try{db=JSON.parse(localStorage.getItem("att"))||db}catch(e){}
+const save=()=>{try{localStorage.setItem("att",JSON.stringify(db))}catch(e){$("msg").textContent="Could not save on this device!"}};
+const today=()=>new Date().toLocaleDateString("en-CA");
+const day=()=>db.days[today()]||(db.days[today()]={});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
+function render(){
+  const d=db.days[today()]||{};
+  $("count").textContent=Object.keys(d).length+" of "+db.students.length+" recorded. Compare this with your head count.";
+  $("rows").innerHTML=db.students.map(s=>{const r=d[s.code];return "<tr><td>"+esc(s.name)+"</td><td>"+(r?esc(r.status+" "+r.time+(r.note?" ("+r.note+")":"")):'<button data-c="'+s.code+'">Mark manually</button>')+"</td></tr>"}).join("");
+}
+function record(code,note){
+  if(!code)return;
+  let s=db.students.find(x=>x.code===code||x.barcode===code);
+  if(!s){
+    const id=prompt("New barcode: "+code+"\nType the student ID number to link it to:");
+    s=id&&db.students.find(x=>x.id===id.trim());
+    if(!s){$("msg").textContent="Not linked. Register the student first.";return}
+    if(s.barcode&&!confirm("Replace the barcode already linked to "+s.name+"?"))return;
+    if(!confirm("Link this barcode to "+s.name+"?"))return;
+    s.barcode=code;save();
+  }
+  code=s.code;
+  if(day()[code]){$("msg").textContent="Already recorded: "+s.name;return}
+  const t=new Date().toTimeString().slice(0,5),status=t>$("late").value?"Late":"Present";
+  day()[code]={time:t,status,note:note||""};
+  $("msg").textContent=s.name+": "+status;save();render();
+}
+$("add").onclick=()=>{
+  let n=0;
+  for(const line of $("list").value.split("\n")){
+    const [id,...rest]=line.split(",");const name=rest.join(",").trim();
+    if(!id.trim()||!name||db.students.some(s=>s.id===id.trim()))continue;
+    const code=Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(16).padStart(2,"0")).join("");
+    db.students.push({id:id.trim(),name,code});n++;
+  }
+  $("list").value="";save();render();$("msg").textContent=n+" students added";
+};
+$("make").onclick=()=>{
+  $("cards").innerHTML="";
+  for(const s of db.students){
+    const c=document.createElement("div"),q=document.createElement("div");
+    c.className="card";c.append(q);c.insertAdjacentHTML("beforeend","<b>"+esc(s.name)+"</b><br>"+esc(s.id));
+    $("cards").append(c);new QRCode(q,{text:s.code,width:130,height:130});
+  }
+};
+$("print").onclick=()=>print();
+let last="",at=0,started=false;
+$("cam").onclick=async()=>{
+  if(started)return;
+  try{
+    await new Html5Qrcode("reader").start({facingMode:"environment"},{fps:10,qrbox:{width:280,height:160}},t=>{if(t!==last||Date.now()-at>3000){record(t)}last=t;at=Date.now()});
+    started=true;
+  }catch(e){$("msg").textContent="Camera unavailable. Open this over HTTPS and allow the camera."}
+};
+$("code").onkeydown=e=>{if(e.key==="Enter"){record(e.target.value.trim());e.target.value=""}};
+$("rows").onclick=e=>{const c=e.target.dataset.c;if(!c)return;const why=prompt("Reason for manual entry?");if(why&&why.trim())record(c,why.trim())};
+function download(name,text){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text]));a.download=name;a.click()}
+$("csv").onclick=()=>{
+  const d=db.days[today()]||{},q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';
+  download("attendance-"+today()+".csv",["ID,Name,Status,Time,Note",...db.students.map(s=>{const r=d[s.code]||{};return [s.id,s.name,r.status||"Absent",r.time||"",r.note||""].map(q).join(",")})].join("\n"));
+};
+$("backup").onclick=()=>download("attendance-backup.json",JSON.stringify(db));
+$("restore").onchange=async e=>{
+  try{const x=JSON.parse(await e.target.files[0].text());if(!x.students||!x.days)throw 0;if(confirm("Replace all data on this device?")){db=x;save();render()}}
+  catch(err){$("msg").textContent="That is not a valid backup file."}
+};
+render();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
