@@ -65,14 +65,25 @@ function render(){
   $("count").textContent=Object.keys(d).length+" of "+db.students.length+" recorded. Compare this with your head count.";
   $("rows").innerHTML=db.students.map(s=>{const r=d[s.code];return "<tr><td>"+esc(s.name)+"</td><td>"+(r?esc(r.status+" "+r.time+(r.note?" ("+r.note+")":"")):'<button data-c="'+s.code+'">Mark manually</button>')+"</td></tr>"}).join("");
 }
+let audio;
+function unlock(){try{audio=audio||new AudioContext();audio.resume()}catch(e){}}
+document.addEventListener("click",unlock);document.addEventListener("keydown",unlock);
+function beep(freq,times){
+  if(!audio)return;
+  for(let i=0;i<times;i++){
+    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.25;
+    o.type="square";o.frequency.value=freq;g.gain.value=.3;
+    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+.15);
+  }
+}
 function record(code,note){
   if(!code)return;
   const s=db.students.find(x=>x.code===code);
-  if(!s){$("msg").textContent="Unknown code. Scan the attendance QR.";return}
-  if(day()[code]){$("msg").textContent="Already recorded: "+s.name;return}
+  if(!s){beep(200,3);$("msg").textContent="Unknown code. Scan the attendance QR.";return}
+  if(day()[code]){beep(300,2);$("msg").textContent="Already recorded: "+s.name;return}
   const t=new Date().toTimeString().slice(0,5),status=t>$("late").value?"Late":"Present";
   day()[code]={time:t,status,note:note||""};
-  $("msg").textContent=s.name+": "+status;save();render();
+  beep(1200,1);$("msg").textContent=s.name+": "+status;save();render();
 }
 $("add").onclick=()=>{
   let n=0;
